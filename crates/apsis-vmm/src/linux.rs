@@ -1,3 +1,4 @@
+use crate::cli::{FixtureOptions, Mode};
 use apsis_core::marker::TinyMarker;
 use apsis_core::memory::{GuestAddress, MemoryRegion};
 use apsis_core::payload::{load_tiny_guest, TINY_PAYLOAD_MAX};
@@ -13,67 +14,23 @@ use std::process::{Child, Command, ExitStatus};
 use std::time::{Duration, Instant};
 
 type Result<T> = std::result::Result<T, Box<dyn Error>>;
-const USAGE: &str = "usage: apsis-vmm run-fixture PAYLOAD [--memory-mib N] [--timeout-ms N]";
 const PR_SET_PDEATHSIG: c_int = 1;
 const SIGKILL: c_ulong = 9;
 const AT_EXECFN: c_ulong = 31;
 
-struct Options {
-    payload: PathBuf,
-    memory_mib: u64,
-    timeout_ms: u64,
-}
-
-pub fn run() -> Result<()> {
-    let mut args = std::env::args_os().skip(1);
-    let mode = args.next().ok_or(USAGE)?;
-    let parent = if mode == "--worker" {
-        Some(
-            args.next()
-                .ok_or(USAGE)?
-                .to_str()
-                .ok_or(USAGE)?
-                .parse::<u32>()?,
-        )
-    } else if mode == "run-fixture" {
-        None
-    } else {
-        return Err(USAGE.into());
-    };
-
-    let mut options = Options {
-        payload: args.next().ok_or(USAGE)?.into(),
-        memory_mib: 64,
-        timeout_ms: 5000,
-    };
-    while let Some(flag) = args.next() {
-        let value = args
-            .next()
-            .ok_or(USAGE)?
-            .to_str()
-            .ok_or(USAGE)?
-            .parse::<u64>()?;
-        match flag.to_str() {
-            Some("--memory-mib") => options.memory_mib = value,
-            Some("--timeout-ms") => options.timeout_ms = value,
-            _ => return Err(USAGE.into()),
+pub(crate) fn run(mode: Mode) -> Result<()> {
+    match mode {
+        Mode::RunFixture(options) => run_with_deadline(&options),
+        Mode::Worker {
+            parent_pid,
+            options,
+        } => {
+            guard_worker(parent_pid, options.timeout_ms)?;
+            let marker = run_guest(&options.payload, options.memory_mib)?;
+            io::stdout().write_all(&[marker, b'\n'])?;
+            Ok(())
         }
     }
-    if !(1..=256).contains(&options.memory_mib) {
-        return Err("memory must be between 1 and 256 MiB".into());
-    }
-    if !(1..=60_000).contains(&options.timeout_ms) {
-        return Err("timeout must be between 1 and 60000 ms".into());
-    }
-
-    if let Some(parent) = parent {
-        guard_worker(parent, options.timeout_ms)?;
-        let marker = run_guest(&options.payload, options.memory_mib)?;
-        io::stdout().write_all(&[marker, b'\n'])?;
-    } else {
-        run_with_deadline(&options)?;
-    }
-    Ok(())
 }
 
 struct Worker(Child);
@@ -87,12 +44,12 @@ impl Drop for Worker {
     }
 }
 
-fn run_with_deadline(options: &Options) -> Result<()> {
+fn run_with_deadline(options: &FixtureOptions) -> Result<()> {
     let timeout = Duration::from_millis(options.timeout_ms);
     let deadline = Instant::now() + timeout;
     let mut worker = Worker(
         Command::new(worker_executable()?)
-            .arg("--worker")
+            .arg("worker")
             .arg(std::process::id().to_string())
             .arg(&options.payload)
             .arg("--memory-mib")

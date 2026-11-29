@@ -27,3 +27,9 @@ First Light expects exactly one `A` on COM1 followed by HLT. Other ports, unexpe
 The lab uses Linux 6.12.60 under QEMU 10.0.13 TCG with emulated AMD SVM. The exact build and acceptance commands are in the [fixture guide](../../fixtures/README.md). Tests cover eight consecutive tiny runs, a guest write and read through registered RAM, wrong-port and missing-marker errors, a 250 ms timeout on a spinning guest, successful recovery, and an empty child-process table at the end. The result qualifies First Light in the development lab. Native hardware qualification remains separate.
 
 The local workspace has no `/dev/kvm`. Rust 1.100.0 formatting, lint, workspace tests and build run without KVM. The nested QEMU lab supplies the KVM execution evidence.
+
+## APS-130 · CLI argument parsing
+
+`apsis-vmm` uses `clap` 4.6.10 for typed parsing, range validation, help and the hidden worker subcommand. The public `run-fixture` arguments and defaults are unchanged. Cargo.lock records the full dependency tree. The direct dependency is MIT OR Apache-2.0. The transitive license expressions are MIT OR Apache-2.0, MIT, and (MIT OR Apache-2.0) AND Unicode-3.0.
+
+Rust 1.100.0 formatting, Clippy, tests and build passed. Parser tests cover non-UTF-8 payload paths, defaults and out-of-range values. The static Linux build uses an explicit target so the derive macro builds for the host. Reusing the qualified First Light kernel with newly packaged executables, the nested QEMU test passed all eight tiny runs, guest RAM I/O, error paths and worker cleanup.

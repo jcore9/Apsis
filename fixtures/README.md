@@ -45,9 +45,11 @@ The lab build also needs static libc and Linux UAPI headers. The test uses QEMU'
 Build both executable binaries statically from the repository root. Use a fresh output directory for the First Light profile.
 
 ```sh
-RUSTFLAGS='-C target-feature=+crt-static' cargo build --locked -p apsis-kvm-probe -p apsis-vmm
-APSIS_QEMU_KVM_PROBE="$PWD/target/debug/apsis-kvm-probe" \
-    APSIS_QEMU_KVM_RUNNER="$PWD/target/debug/apsis-vmm" \
+lab_target=x86_64-unknown-linux-gnu
+RUSTFLAGS='-C target-feature=+crt-static' cargo build --locked --target "$lab_target" \
+    -p apsis-kvm-probe -p apsis-vmm
+APSIS_QEMU_KVM_PROBE="$PWD/target/$lab_target/debug/apsis-kvm-probe" \
+    APSIS_QEMU_KVM_RUNNER="$PWD/target/$lab_target/debug/apsis-vmm" \
     fixtures/build-linux.sh /tmp/apsis-first-light
 fixtures/test-qemu-kvm.sh /tmp/apsis-first-light --first-light
 ```

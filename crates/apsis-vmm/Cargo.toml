@@ -11,3 +11,6 @@ workspace = true
 [dependencies]
 apsis-core = { path = "../apsis-core" }
 apsis-kvm = { path = "../apsis-kvm" }
+
+[target.'cfg(all(target_os = "linux", target_arch = "x86_64"))'.dependencies]
+clap = { version = "4.6.10", default-features = false, features = ["std", "derive", "help", "usage", "error-context", "suggestions"] }

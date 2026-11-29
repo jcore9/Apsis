@@ -1,6 +1,6 @@
 # Working on Apsis
 
-Use one owner and one isolated branch or worktree per Linear assignment. Read the linked roadmap, relevant ADRs and dependency commits. Coordinate changes to shared manifests and interfaces with the integrator. Get repository owner review for toolchain and dependency changes. Record each proposed dependency's purpose, exact resolution in Cargo.lock and license. The Genesis baseline has no third-party Rust crates.
+Use one owner and one isolated branch or worktree per Linear assignment. Read the linked roadmap, relevant ADRs and dependency commits. Coordinate changes to shared manifests and interfaces with the integrator. Get repository owner review for toolchain and dependency changes. Record each proposed dependency's purpose, exact resolution in Cargo.lock and license. Use `clap` for Rust command-line argument parsing, including internal subcommands.
 
 Run the README checks before handoff. Record exact commands, environment, and results in the work log. Record skipped hardware checks and the missing prerequisite. Review error paths, bounds, resource cleanup, compatibility and each unsafe invariant. Lab access requires authorization. Provisioning and physical-host changes require separate explicit authorization.
 
