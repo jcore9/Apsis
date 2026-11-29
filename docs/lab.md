@@ -1,4 +1,8 @@
-# Genesis lab inventory and qualification
+# Genesis development lab
+
+QEMU with TCG is the active reference environment. The fixture test exercises the serial protocol and Linux userspace without a physical lab. The historical Proxmox inventory below applies only if a physical lab is revisited. [QEMU fixture test](../fixtures/README.md) · [Lab decision](adr/0002-qemu-development-lab.md)
+
+## Deferred Proxmox inventory and qualification
 
 APS-9, APS-10 and APS-12 depend on access to the actual lab. The current workspace reports x86_64 Linux and no `/dev/kvm`. Physical host inventory, VM provisioning and L2 execution remain blocked.
 
