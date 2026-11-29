@@ -128,7 +128,7 @@ pub(super) mod tests {
     use super::*;
     use crate::vm::MemorySize;
 
-    pub(super) fn sample_image() -> Vec<u8> {
+    pub(in crate::linux_boot) fn sample_image() -> Vec<u8> {
         let mut image = vec![0; 1024 + 16];
         image[0x1f1] = 1;
         image[0x1f4..0x1f8].copy_from_slice(&1_u32.to_le_bytes());
