@@ -1,5 +1,6 @@
-//! Host-independent diagnostic types shared by Apsis tools.
+//! Host-independent diagnostic and VM configuration types shared by Apsis tools.
 
+pub mod vm;
 use std::{fmt, io};
 
 /// The stage at which opening a hardware device failed.
