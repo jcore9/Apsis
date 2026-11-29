@@ -12,7 +12,7 @@ The small build requires GNU binutils 2.44, as provided by Debian 13, plus GNU c
 
 The Linux build also requires GCC, make, flex, bison, m4, bc, libelf and zlib development headers, gzip, xz, tar and curl. Pass a verified local archive as the second argument for an offline build. The script checks the published source hash before extracting, fixes build identity and timestamps, and writes artifact hashes. Use the same compiler and build-tool versions when comparing outputs across machines. [Kernel.org checksum manifest](https://cdn.kernel.org/pub/linux/kernel/v6.x/sha256sums.asc)
 
-For a serial boot test, pass `console=ttyS0 rdinit=/init` on the kernel command line. Expect `APSIS_INIT_OK` followed by a power-off request from PID 1. On the current QEMU PC profile the kernel reports that power-off is unavailable and halts, so the emulator exits by timeout. Apsis VMM integration remains separate.
+For a serial boot test, pass `console=ttyS0 rdinit=/init` on the kernel command line. Expect `APSIS_INIT_OK` followed by a power-off request from PID 1. On the current QEMU PC profile the kernel reports that power-off is unavailable and halts, so the emulator exits by timeout. This reference test boots the fixtures directly in QEMU.
 
 The QEMU reference test uses TCG and runs both guest fixtures from the output directories above.
 
@@ -26,30 +26,48 @@ The test verifies the artifact checksums, boots the seven-byte payload from a te
 
 ## KVM inside the QEMU lab
 
-With QEMU 10.0.13, TCG can emulate the AMD SVM instructions needed by this small test. The lab kernel builds KVM and KVM AMD into Linux 6.12.60. It boots a separate initramfs with a static Apsis probe and a C reference runner. On Linux x86_64, build a static probe from the APS-11 branch, then run these commands from a checkout containing these fixtures.
+With QEMU 10.0.13, TCG can emulate the AMD SVM instructions needed by this small test. The lab kernel builds KVM and KVM AMD into Linux 6.12.60. It boots a separate initramfs with a static Apsis probe and a C reference runner. Run the following from the repository root.
 
 ```sh
-# In a checkout of the Apsis KVM probe.
-RUSTFLAGS='-C target-feature=+crt-static' cargo build --locked -p apsis-kvm-probe
-probe="$(pwd)/target/debug/apsis-kvm-probe"
-
-# In a checkout containing the lab scripts, with a fresh output directory.
-APSIS_QEMU_KVM_PROBE="$probe" fixtures/build-linux.sh /tmp/apsis-kvm-lab
-fixtures/test-qemu-kvm.sh /tmp/apsis-kvm-lab
+lab_target=x86_64-unknown-linux-gnu
+lab_dir=$(mktemp -d)
+RUSTFLAGS='-C target-feature=+crt-static' cargo build --locked --target "$lab_target" -p apsis-kvm-probe
+APSIS_QEMU_KVM_PROBE="$PWD/target/$lab_target/debug/apsis-kvm-probe" \
+    fixtures/build-linux.sh "$lab_dir"
+fixtures/test-qemu-kvm.sh "$lab_dir"
 ```
 
-The lab build also needs static libc and Linux UAPI headers. The test uses QEMU's `max,svm=on` CPU with nested page tables disabled in the guest KVM driver. It requires API 12, a successful Apsis probe, the reference guest's COM1 byte and HLT exit, and the outer guest's explicit halt. The outer timeout covers a stuck KVM run. This validates the Linux KVM interface over an emulated CPU. Native hardware results and the eventual Apsis VMM runner remain separate.
+The lab build also needs static libc and Linux UAPI headers. The test uses QEMU's `max,svm=on` CPU with nested page tables disabled in the guest KVM driver. It requires API 12, a successful Apsis probe, the reference guest's COM1 byte and HLT exit, and the outer guest's explicit halt. The outer timeout covers a stuck KVM run. This validates the Linux KVM interface over an emulated CPU. The First Light profile below also tests the Apsis VMM runner.
 
-## First Light verification
+## First Light in QEMU
 
-Build both executable binaries statically from the repository root. Use a fresh output directory for the First Light profile.
+Run from the repository root on x86_64 Linux with rustup and `qemu-system-x86_64`. The lab has been verified with QEMU 10.0.13. The host can run it without `/dev/kvm`.
+
+Install the fixture build tools and static libc. On Debian 13 the corresponding packages are:
 
 ```sh
-RUSTFLAGS='-C target-feature=+crt-static' cargo build --locked -p apsis-kvm-probe -p apsis-vmm
-APSIS_QEMU_KVM_PROBE="$PWD/target/debug/apsis-kvm-probe" \
-    APSIS_QEMU_KVM_RUNNER="$PWD/target/debug/apsis-vmm" \
-    fixtures/build-linux.sh /tmp/apsis-first-light
-fixtures/test-qemu-kvm.sh /tmp/apsis-first-light --first-light
+sudo apt install build-essential binutils coreutils flex bison m4 bc libelf-dev \
+    zlib1g-dev gzip xz-utils tar curl qemu-system-x86
 ```
 
-The lab exercises the normal CLI entry point, including eight consecutive tiny runs, a guest RAM write and read, unknown-port handling, halt without a marker, cancellation after 250 ms, and one more successful run after cancellation. The init process confirms that no child is left to reap.
+Build the executables and lab image, then run the acceptance test. The Linux kernel build can take several minutes.
+
+```sh
+lab_target=x86_64-unknown-linux-gnu
+lab_dir=$(mktemp -d)
+RUSTFLAGS='-C target-feature=+crt-static' cargo build --locked --target "$lab_target" \
+    -p apsis-kvm-probe -p apsis-vmm
+APSIS_QEMU_KVM_PROBE="$PWD/target/$lab_target/debug/apsis-kvm-probe" \
+    APSIS_QEMU_KVM_RUNNER="$PWD/target/$lab_target/debug/apsis-vmm" \
+    fixtures/build-linux.sh "$lab_dir"
+fixtures/test-qemu-kvm.sh "$lab_dir" --first-light
+```
+
+The last command verifies the artifact checksums and exits with status 0 when these lines appear.
+
+```text
+Guest Linux KVM probe passed (API 12); nested reference guest emitted A and halted
+First Light passed eight runs, guest RAM read/write, three error paths and worker cleanup
+```
+
+The lab checks eight consecutive tiny runs, a guest RAM write and read, unknown-port handling, a halt without a marker, cancellation after 250 ms, and a successful run after cancellation. Use the same `lab_dir` to rerun the test without rebuilding the image. The test script accepts `QEMU_SYSTEM_X86_64` if QEMU is installed under a different executable name or path.
