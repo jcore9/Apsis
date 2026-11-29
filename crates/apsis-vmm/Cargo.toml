@@ -1,0 +1,13 @@
+[package]
+name = "apsis-vmm"
+version = "0.1.0"
+edition.workspace = true
+rust-version.workspace = true
+publish = false
+
+[lints]
+workspace = true
+
+[dependencies]
+apsis-core = { path = "../apsis-core" }
+apsis-kvm = { path = "../apsis-kvm" }

@@ -39,3 +39,17 @@ fixtures/test-qemu-kvm.sh /tmp/apsis-kvm-lab
 ```
 
 The lab build also needs static libc and Linux UAPI headers. The test uses QEMU's `max,svm=on` CPU with nested page tables disabled in the guest KVM driver. It requires API 12, a successful Apsis probe, the reference guest's COM1 byte and HLT exit, and the outer guest's explicit halt. The outer timeout covers a stuck KVM run. This validates the Linux KVM interface over an emulated CPU. Native hardware results and the eventual Apsis VMM runner remain separate.
+
+## First Light verification
+
+Build both executable binaries statically from the repository root. Use a fresh output directory for the First Light profile.
+
+```sh
+RUSTFLAGS='-C target-feature=+crt-static' cargo build --locked -p apsis-kvm-probe -p apsis-vmm
+APSIS_QEMU_KVM_PROBE="$PWD/target/debug/apsis-kvm-probe" \
+    APSIS_QEMU_KVM_RUNNER="$PWD/target/debug/apsis-vmm" \
+    fixtures/build-linux.sh /tmp/apsis-first-light
+fixtures/test-qemu-kvm.sh /tmp/apsis-first-light --first-light
+```
+
+The lab exercises the normal CLI entry point, including eight consecutive tiny runs, a guest RAM write and read, unknown-port handling, halt without a marker, cancellation after 250 ms, and one more successful run after cancellation. The init process confirms that no child is left to reap.

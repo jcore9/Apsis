@@ -2,10 +2,16 @@
 
 #![cfg(all(target_os = "linux", target_arch = "x86_64"))]
 
+mod memory;
+mod registers;
+mod run;
+
 use apsis_core::DeviceAccessError;
+pub use memory::VmWithMemory;
+pub use run::{Exit, RunnableVcpu};
 use std::ffi::{c_int, c_ulong};
 use std::fs::{File, OpenOptions};
-use std::os::fd::{AsFd, AsRawFd, BorrowedFd, FromRawFd, OwnedFd};
+use std::os::fd::{AsRawFd, FromRawFd, OwnedFd};
 use std::{io, marker::PhantomData, path::Path};
 
 const API_VERSION: c_int = 12;
@@ -21,6 +27,10 @@ pub enum KvmError {
     Ioctl(&'static str, io::Error),
     UnsupportedApi(c_int),
     MissingUserMemory,
+    InvalidEntryPoint(u64),
+    InvalidRunMapping(usize),
+    RunMapping(io::Error),
+    MalformedExit(&'static str),
 }
 
 impl std::fmt::Display for KvmError {
@@ -35,6 +45,12 @@ impl std::fmt::Display for KvmError {
                 )
             }
             Self::MissingUserMemory => f.write_str("KVM_CAP_USER_MEMORY is unavailable"),
+            Self::InvalidRunMapping(size) => write!(f, "invalid KVM run mapping size: {size}"),
+            Self::RunMapping(error) => write!(f, "map KVM vCPU: {error}"),
+            Self::MalformedExit(reason) => write!(f, "invalid KVM exit data: {reason}"),
+            Self::InvalidEntryPoint(address) => {
+                write!(f, "real-mode entry {address:#x} does not fit in IP")
+            }
         }
     }
 }
@@ -42,8 +58,12 @@ impl std::fmt::Display for KvmError {
 impl std::error::Error for KvmError {
     fn source(&self) -> Option<&(dyn std::error::Error + 'static)> {
         match self {
-            Self::Open(_, error) | Self::Ioctl(_, error) => Some(error),
-            Self::UnsupportedApi(_) | Self::MissingUserMemory => None,
+            Self::Open(_, error) | Self::Ioctl(_, error) | Self::RunMapping(error) => Some(error),
+            Self::UnsupportedApi(_)
+            | Self::MissingUserMemory
+            | Self::InvalidEntryPoint(_)
+            | Self::InvalidRunMapping(_)
+            | Self::MalformedExit(_) => None,
         }
     }
 }
@@ -147,12 +167,6 @@ impl Vm {
     }
 }
 
-impl AsFd for Vm {
-    fn as_fd(&self) -> BorrowedFd<'_> {
-        self.fd.as_fd()
-    }
-}
-
 /// A vCPU borrows its VM, so the VM cannot be dropped first.
 ///
 /// ```compile_fail
@@ -167,12 +181,6 @@ impl AsFd for Vm {
 pub struct Vcpu<'vm> {
     fd: OwnedFd,
     _vm: PhantomData<&'vm Vm>,
-}
-
-impl AsFd for Vcpu<'_> {
-    fn as_fd(&self) -> BorrowedFd<'_> {
-        self.fd.as_fd()
-    }
 }
 
 #[cfg(test)]

@@ -9,6 +9,11 @@ work_dir=$(mktemp -d)
 trap 'rm -rf "$work_dir"' EXIT
 archive=linux-6.12.60.tar.xz
 probe=${APSIS_QEMU_KVM_PROBE:-}
+runner=${APSIS_QEMU_KVM_RUNNER:-}
+if [ -n "$runner" ] && [ -z "$probe" ]; then
+    printf 'APSIS_QEMU_KVM_RUNNER also requires APSIS_QEMU_KVM_PROBE\n' >&2
+    exit 2
+fi
 
 if [ "$#" -ge 2 ]; then
     cp "$2" "$work_dir/$archive"
@@ -26,6 +31,9 @@ export KBUILD_BUILD_USER=apsis KBUILD_BUILD_HOST=fixture KBUILD_BUILD_VERSION=1
 "$fixture_dir/build-small.sh" "$work_dir/artifacts"
 if [ -n "$probe" ]; then
     cp "$probe" "$work_dir/artifacts/probe"
+    if [ -n "$runner" ]; then
+        cp "$runner" "$work_dir/artifacts/vmm"
+    fi
     cc -static -O2 -Wall -Wextra -Werror "$fixture_dir/kvm-lab-init.c" \
         -o "$work_dir/artifacts/kvm-lab-init"
 fi
@@ -64,6 +72,9 @@ file /init kvm-lab-init 0755 0 0
 file /probe probe 0755 0 0
 file /tiny.bin tiny.bin 0644 0 0
 LIST
+    if [ -n "$runner" ]; then
+        printf 'file /vmm vmm 0755 0 0\n' >> "$work_dir/artifacts/initramfs.list"
+    fi
 else
     printf 'file /init init 0755 0 0\n' >> "$work_dir/artifacts/initramfs.list"
 fi
