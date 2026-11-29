@@ -16,6 +16,7 @@ On x86_64 Linux, run `cargo run --locked -p apsis-kvm-probe` under the intended 
 - [Architecture decisions](docs/adr/0001-linux-kvm-scope.md)
 - [Lab inventory and qualification](docs/lab.md)
 - [Genesis work log](docs/worklog/genesis.md)
+- [Dawn boot loader validation](docs/worklog/dawn.md)
 - [Apsis in Linear](https://linear.app/jcore-apsis/project/apsis-97c4b34d8cfa)
 
 ## Run First Light

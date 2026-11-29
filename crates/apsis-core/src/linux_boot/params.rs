@@ -84,6 +84,15 @@ impl BootParameters {
         })
     }
 
+    pub(super) fn set_initramfs(&mut self, address: u32, len: u32) {
+        self.zero_page[0x218..0x21c].copy_from_slice(&address.to_le_bytes());
+        self.zero_page[0x21c..0x220].copy_from_slice(&len.to_le_bytes());
+    }
+
+    pub(super) fn ram_end(&self) -> u64 {
+        self.ram_end
+    }
+
     pub fn load(&self, ram: &mut MemoryRegion) -> Result<(), BootError> {
         if dawn_ram_end(ram)? != self.ram_end {
             return Err(BootError::InvalidGuestRam);

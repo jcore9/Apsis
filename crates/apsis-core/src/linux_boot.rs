@@ -1,8 +1,10 @@
 //! Dawn's firmware-free x86 Linux boot artifacts.
 
+mod artifacts;
 mod kernel;
 mod params;
 
+pub use artifacts::{prepare_linux_boot, PreparedLinux};
 pub use kernel::KernelImage;
 pub use params::BootParameters;
 
@@ -23,6 +25,8 @@ pub enum BootError {
     InvalidGuestRam,
     InvalidCommandLine,
     CommandLineTooLong,
+    InvalidInitramfs,
+    InitramfsDoesNotFit,
     GuestMemory(MemoryError),
 }
 
@@ -40,6 +44,10 @@ impl fmt::Display for BootError {
             Self::InvalidCommandLine => f.write_str("Linux command line contains a NUL byte"),
             Self::CommandLineTooLong => {
                 f.write_str("Linux command line exceeds the kernel or guest buffer limit")
+            }
+            Self::InvalidInitramfs => f.write_str("Dawn requires a gzip initramfs"),
+            Self::InitramfsDoesNotFit => {
+                f.write_str("initramfs overlaps the kernel or exceeds its load limit")
             }
             Self::GuestMemory(error) => {
                 write!(f, "Linux boot artifact does not fit in guest RAM: {error}")
