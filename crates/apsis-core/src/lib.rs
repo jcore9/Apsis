@@ -1,6 +1,7 @@
 //! Host-independent diagnostic and VM configuration types shared by Apsis tools.
 
 pub mod memory;
+pub mod payload;
 pub mod vm;
 use std::{fmt, io};
 
