@@ -92,6 +92,14 @@ impl MemoryRegion {
         &self.storage[self.ram.clone()]
     }
 
+    /// Returns the stable, page-aligned host address of this region.
+    ///
+    /// A caller handing this pointer to another execution context must keep
+    /// the region alive and prevent concurrent Rust accesses to its bytes.
+    pub fn as_mut_ptr(&mut self) -> *mut u8 {
+        self.storage.as_mut_ptr().wrapping_add(self.ram.start)
+    }
+
     pub fn read(&self, start: GuestAddress, len: usize) -> Result<&[u8], MemoryError> {
         let range = self.checked_range(start, len)?;
         Ok(&self.storage[range])

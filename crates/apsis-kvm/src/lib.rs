@@ -2,7 +2,10 @@
 
 #![cfg(all(target_os = "linux", target_arch = "x86_64"))]
 
+mod memory;
+
 use apsis_core::DeviceAccessError;
+pub use memory::VmWithMemory;
 use std::ffi::{c_int, c_ulong};
 use std::fs::{File, OpenOptions};
 use std::os::fd::{AsFd, AsRawFd, BorrowedFd, FromRawFd, OwnedFd};
