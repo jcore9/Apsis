@@ -2,7 +2,7 @@
 
 Apsis is a Rust userspace virtual machine monitor and host management platform for Linux/KVM. Genesis establishes the development workspace and qualification process for an isolated Proxmox development VM.
 
-Install [rustup](https://rustup.rs/) and run the following from the repository root. The checked-in toolchain selects Rust 1.85.1, rustfmt and Clippy.
+Install [rustup](https://rustup.rs/) and run the following from the repository root. The checked-in toolchain selects Rust 1.100.0, rustfmt and Clippy.
 
 ```sh
 cargo fmt --all -- --check

@@ -28,3 +28,7 @@ cargo build --workspace --locked --offline
 One unit test passed. The local probe command `cargo run --locked --offline -p apsis-kvm-probe` exited 1 and reported the missing device as expected. Actual KVM and nested execution were skipped because the workspace has no device.
 
 The linked GitHub repository is empty. The candidate branch is local pending owner review of the Rust pin and approval to publish the first branch. GitHub Actions has yet to run. The lab owner has yet to provide read-only inventory or access on the actual Proxmox node.
+
+## Rust 1.100.0
+
+The repository owner selected Rust 1.100.0 for the workspace. On x86_64 Linux with a fresh Cargo target directory, all four commands above passed with Rust 1.100.0, including one unit test. GitHub publication awaits confirmation for the initial branch.
