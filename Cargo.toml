@@ -1,0 +1,10 @@
+[workspace]
+members = ["crates/apsis-core", "crates/apsis-kvm-probe"]
+resolver = "2"
+
+[workspace.package]
+edition = "2021"
+rust-version = "1.85.1"
+
+[workspace.lints.rust]
+unsafe_code = "forbid"

@@ -1,0 +1,30 @@
+# Genesis work log
+
+The [Linear roadmap](https://linear.app/jcore-apsis/document/roadmap-and-engineering-backlog-21114d7d1f7e) defines the nine acceptance criteria. The [implementation plan](https://linear.app/jcore-apsis/document/implementation-and-development-plan-cd612a20bd62) and [architecture](https://linear.app/jcore-apsis/document/architecture-5c4418df8449) supply the lab and design constraints.
+
+| Ticket | Evidence and remaining work |
+| --- | --- |
+| APS-5 / GEN-01 | Two working crates, pinned Rust, lockfile, dependency policy and clean-checkout commands. |
+| APS-6 / GEN-02 | Linux workflow with a conditional device preflight. Confirm a GitHub Actions run after publication. |
+| APS-7 / GEN-03 | ADR 0001 captures ownership, reuse policy and unresolved decisions. |
+| APS-8 / GEN-04 | AGENTS.md defines assignment scope, isolation, review and handoff. |
+| APS-9 / GEN-05 | Lab runbook contains inventory commands and approval inputs. Awaiting authorized physical host inventory and approved VM configuration. |
+| APS-10 / GEN-06 | Awaiting APS-9 and provisioning authorization. |
+| APS-11 / GEN-07 | Device access preflight classifies open errors. API version, capabilities and VM/vCPU descriptor lifecycle remain open. |
+| APS-12 / GEN-08 | Awaiting a qualified VM, full probe and reference guest. Local workspace has no KVM device. |
+| APS-13 / GEN-09 | Fixture build, source pins, licenses and artifact verification remain open. |
+
+## Validation on 2026-11-29
+
+A fresh checkout on x86_64 Linux passed these commands with Rust 1.85.1.
+
+```sh
+cargo fmt --all -- --check
+cargo clippy --workspace --all-targets --locked --offline -- -D warnings
+cargo test --workspace --locked --offline
+cargo build --workspace --locked --offline
+```
+
+One unit test passed. The local probe command `cargo run --locked --offline -p apsis-kvm-probe` exited 1 and reported the missing device as expected. Actual KVM and nested execution were skipped because the workspace has no device.
+
+The linked GitHub repository is empty. The candidate branch is local pending owner review of the Rust pin and approval to publish the first branch. GitHub Actions has yet to run. The lab owner has yet to provide read-only inventory or access on the actual Proxmox node.
