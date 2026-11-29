@@ -33,6 +33,12 @@ The linked GitHub repository is empty. The candidate branch is local pending own
 
 The repository owner selected Rust 1.100.0 for the workspace. On x86_64 Linux with a fresh Cargo target directory, all four commands above passed with Rust 1.100.0, including one unit test. GitHub publication awaits confirmation for the initial branch.
 
+## APS-11 · KVM capability probe
+
+The Linux x86_64 probe opens the system device, verifies KVM API 12 and user-memory support, then creates a VM and vCPU. Owned descriptors close on success and on early returns. The probe uses four scalar Linux UAPI requests and needs no external Rust dependency. The ABI constants were checked against Linux's `kvm.h`. Unsafe calls are limited to the KVM module and document descriptor ownership and argument constraints.
+
+Rust 1.100.0 formatting, Clippy, tests and build passed. A test with `/dev/null` verifies the ioctl-error path. The executable returned exit 1 with the typed missing-device diagnostic on this machine. The success path and real nested execution await the lab.
+
 ## APS-12 · QEMU qualification
 
 The Proxmox setup was superseded by the QEMU development lab. The baseline reference test passed both fixtures. A clean Linux 6.12.60 build with `APSIS_QEMU_KVM_PROBE` and the subsequent `fixtures/test-qemu-kvm.sh` passed with QEMU 10.0.13 using TCG and emulated AMD SVM. The Apsis probe from commit `8e5c97b` reported KVM API 12 and user-memory support, and created and closed VM and vCPU descriptors. The independent reference runner registered memory, received the expected COM1 byte and observed a HLT exit. The outer guest also halted.

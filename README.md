@@ -11,7 +11,7 @@ cargo test --workspace --locked
 cargo build --workspace --locked
 ```
 
-On x86_64 Linux, run `cargo run --locked -p apsis-kvm-probe` under the intended account to check whether it can open `/dev/kvm` for read/write. Exit 0 confirms device access only. Exit 1 indicates a missing device, denied access, another open error, or an unsupported OS or architecture. KVM API and VM/vCPU checks are tracked in [APS-11](https://linear.app/jcore-apsis/issue/APS-11/gen-07-implement-kvm-capability-probe). Guest execution requires separate evidence under APS-12.
+On x86_64 Linux, run `cargo run --locked -p apsis-kvm-probe` under the intended account. Exit 0 confirms API version 12, user-memory support, and successful creation and closure of a VM and vCPU. Exit 1 includes the failing operation or capability. Guest execution requires separate evidence under APS-12.
 
 - [Architecture decisions](docs/adr/0001-linux-kvm-scope.md)
 - [Lab inventory and qualification](docs/lab.md)
