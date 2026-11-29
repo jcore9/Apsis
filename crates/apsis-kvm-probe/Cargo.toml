@@ -9,4 +9,4 @@ publish = false
 workspace = true
 
 [dependencies]
-apsis-core = { path = "../apsis-core" }
+apsis-kvm = { path = "../apsis-kvm" }
