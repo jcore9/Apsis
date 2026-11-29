@@ -1,6 +1,6 @@
 # ADR 0001 · Linux/KVM development and runtime boundaries
 
-Status — Accepted architecture direction from the Apsis charter.
+Status — Accepted architecture direction from the Apsis charter. ADR 0002 updates the development lab. [QEMU development lab](0002-qemu-development-lab.md)
 
 ## Context
 
