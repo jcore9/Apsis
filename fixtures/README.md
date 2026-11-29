@@ -14,17 +14,28 @@ The Linux build also requires GCC, make, flex, bison, m4, bc, libelf and zlib de
 
 For a serial boot test, pass `console=ttyS0 rdinit=/init` on the kernel command line. Expect `APSIS_INIT_OK` followed by a power-off request from PID 1. On the current QEMU PC profile the kernel reports that power-off is unavailable and halts, so the emulator exits by timeout. Apsis VMM integration remains separate.
 
-A software-only Linux smoke test can run on a host without KVM.
+The QEMU reference test uses TCG and runs both guest fixtures from the output directories above.
 
 ```sh
-timeout 30 qemu-system-x86_64 -accel tcg -m 128M -nodefaults \
-    -display none -serial stdio -nic none \
-    -kernel /tmp/apsis-linux/bzImage -initrd /tmp/apsis-linux/initramfs.cpio.gz \
-    -append 'console=ttyS0 rdinit=/init' > /tmp/apsis-linux/serial.log 2>&1
-# A halted guest can produce timeout exit status 124. Check the serial log.
-tr -d '\r' < /tmp/apsis-linux/serial.log | grep -x APSIS_INIT_OK
-grep -E 'reboot: (Power down|Power off not available: System halted instead)' \
-    /tmp/apsis-linux/serial.log
+fixtures/test-qemu.sh /tmp/apsis-small /tmp/apsis-linux
 ```
 
-The raw tiny payload was also checked under QEMU 10.0.13 with TCG. A temporary 1440 KiB floppy image placed the payload at byte zero and the BIOS signature `55 aa` at offsets 510–511. QEMU emitted exactly one serial byte (`41` hex). The run was bounded by a timeout after the payload halted.
+The test verifies the artifact checksums, boots the seven-byte payload from a temporary floppy, checks its exact serial byte, and then boots Linux and checks the userspace marker and shutdown path. It requires `qemu-system-x86_64` and GNU coreutils. Set `QEMU_SYSTEM_X86_64` to an alternate executable when needed.
+
+[QEMU development lab decision](../docs/adr/0002-qemu-development-lab.md)
+
+## KVM inside the QEMU lab
+
+With QEMU 10.0.13, TCG can emulate the AMD SVM instructions needed by this small test. The lab kernel builds KVM and KVM AMD into Linux 6.12.60. It boots a separate initramfs with a static Apsis probe and a C reference runner. On Linux x86_64, build a static probe from the APS-11 branch, then run these commands from a checkout containing these fixtures.
+
+```sh
+# In a checkout of the Apsis KVM probe.
+RUSTFLAGS='-C target-feature=+crt-static' cargo build --locked -p apsis-kvm-probe
+probe="$(pwd)/target/debug/apsis-kvm-probe"
+
+# In a checkout containing the lab scripts, with a fresh output directory.
+APSIS_QEMU_KVM_PROBE="$probe" fixtures/build-linux.sh /tmp/apsis-kvm-lab
+fixtures/test-qemu-kvm.sh /tmp/apsis-kvm-lab
+```
+
+The lab build also needs static libc and Linux UAPI headers. The test uses QEMU's `max,svm=on` CPU with nested page tables disabled in the guest KVM driver. It requires API 12, a successful Apsis probe, the reference guest's COM1 byte and HLT exit, and the outer guest's explicit halt. The outer timeout covers a stuck KVM run. This validates the Linux KVM interface over an emulated CPU. Native hardware results and the eventual Apsis VMM runner remain separate.

@@ -1,0 +1,122 @@
+/* SPDX-License-Identifier: MIT */
+#include <fcntl.h>
+#include <linux/kvm.h>
+#include <stdint.h>
+#include <stdio.h>
+#include <sys/ioctl.h>
+#include <sys/mman.h>
+#include <sys/reboot.h>
+#include <sys/wait.h>
+#include <unistd.h>
+
+#define CHECK(call) do { if (!(call)) { perror(#call); return 1; } } while (0)
+
+/* Independent reference guest for the qualification run. */
+static int run_reference(void)
+{
+    int kvm = open("/dev/kvm", O_RDWR | O_CLOEXEC);
+    CHECK(kvm >= 0);
+    int vm = ioctl(kvm, KVM_CREATE_VM, 0);
+    CHECK(vm >= 0);
+
+    const size_t ram_size = 0x10000;
+    const size_t entry = 0x1000;
+    char *ram = mmap(NULL, ram_size, PROT_READ | PROT_WRITE,
+                     MAP_ANONYMOUS | MAP_PRIVATE, -1, 0);
+    CHECK(ram != MAP_FAILED);
+
+    FILE *fixture = fopen("/tiny.bin", "rb");
+    CHECK(fixture != NULL);
+    size_t loaded = fread(ram + entry, 1, 8, fixture);
+    int invalid_fixture = ferror(fixture) || loaded != 7;
+    fclose(fixture);
+    if (invalid_fixture) {
+        fprintf(stderr, "Expected a seven-byte tiny fixture\n");
+        return 1;
+    }
+
+    struct kvm_userspace_memory_region region = {
+        .memory_size = ram_size,
+        .userspace_addr = (uintptr_t)ram,
+    };
+    CHECK(ioctl(vm, KVM_SET_USER_MEMORY_REGION, &region) == 0);
+
+    int vcpu = ioctl(vm, KVM_CREATE_VCPU, 0);
+    CHECK(vcpu >= 0);
+    int map_size = ioctl(kvm, KVM_GET_VCPU_MMAP_SIZE, 0);
+    CHECK(map_size >= 0);
+    if ((size_t)map_size < sizeof(struct kvm_run)) {
+        fprintf(stderr, "KVM returned an undersized vCPU run mapping\n");
+        return 1;
+    }
+    struct kvm_run *run = mmap(NULL, map_size, PROT_READ | PROT_WRITE,
+                               MAP_SHARED, vcpu, 0);
+    CHECK(run != MAP_FAILED);
+
+    struct kvm_sregs special;
+    CHECK(ioctl(vcpu, KVM_GET_SREGS, &special) == 0);
+    special.cs.base = 0;
+    special.cs.selector = 0;
+    CHECK(ioctl(vcpu, KVM_SET_SREGS, &special) == 0);
+    struct kvm_regs registers = { .rip = entry, .rflags = 2 };
+    CHECK(ioctl(vcpu, KVM_SET_REGS, &registers) == 0);
+
+    CHECK(ioctl(vcpu, KVM_RUN, 0) == 0);
+    if (run->exit_reason != KVM_EXIT_IO || run->io.direction != KVM_EXIT_IO_OUT ||
+        run->io.port != 0x3f8 || run->io.size != 1 || run->io.count != 1 ||
+        run->io.data_offset >= (uint64_t)map_size ||
+        *((const char *)run + run->io.data_offset) != 'A') {
+        fprintf(stderr, "Expected COM1 output A; first KVM exit was %u\n",
+                run->exit_reason);
+        return 1;
+    }
+    CHECK(ioctl(vcpu, KVM_RUN, 0) == 0);
+    if (run->exit_reason != KVM_EXIT_HLT) {
+        fprintf(stderr, "Expected HLT; second KVM exit was %u\n", run->exit_reason);
+        return 1;
+    }
+
+    CHECK(munmap(run, map_size) == 0);
+    CHECK(close(vcpu) == 0);
+    CHECK(close(vm) == 0);
+    CHECK(munmap(ram, ram_size) == 0);
+    CHECK(close(kvm) == 0);
+    puts("APSIS_REFERENCE_KVM=A,HLT");
+    return 0;
+}
+
+static void run_child(const char *name, int (*entry_point)(void))
+{
+    pid_t child = fork();
+    if (child == 0) {
+        int result = entry_point();
+        fflush(NULL);
+        _exit(result);
+    }
+    int status;
+    if (child < 0 || waitpid(child, &status, 0) < 0 || !WIFEXITED(status)) {
+        printf("APSIS_EXIT %s=aborted\n", name);
+    } else {
+        printf("APSIS_EXIT %s=%d\n", name, WEXITSTATUS(status));
+    }
+    fflush(stdout);
+}
+
+static int run_probe(void)
+{
+    execl("/probe", "apsis-kvm-probe", (char *)NULL);
+    perror("exec probe");
+    return 127;
+}
+
+int main(void)
+{
+    if (getpid() != 1) {
+        fprintf(stderr, "The KVM lab init must run as PID 1\n");
+        return 1;
+    }
+    run_child("probe", run_probe);
+    run_child("reference", run_reference);
+    reboot(RB_HALT_SYSTEM);
+    for (;;) pause();
+}
