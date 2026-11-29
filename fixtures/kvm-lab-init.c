@@ -1,8 +1,11 @@
 /* SPDX-License-Identifier: MIT */
+#define _GNU_SOURCE
+#include <errno.h>
 #include <fcntl.h>
 #include <linux/kvm.h>
 #include <stdint.h>
 #include <stdio.h>
+#include <string.h>
 #include <sys/ioctl.h>
 #include <sys/mman.h>
 #include <sys/reboot.h>
@@ -109,6 +112,85 @@ static int run_probe(void)
     return 127;
 }
 
+static int write_payload(const char *path, const unsigned char *code, size_t length)
+{
+    FILE *file = fopen(path, "wb");
+    CHECK(file != NULL);
+    size_t written = fwrite(code, 1, length, file);
+    int error = fclose(file);
+    return written == length && error == 0 ? 0 : 1;
+}
+
+static int run_vmm_case(const char *path, const char *timeout,
+                        int expected_exit, const char *expected_output)
+{
+    int pipe_fd[2];
+    CHECK(pipe2(pipe_fd, O_CLOEXEC) == 0);
+    pid_t child = fork();
+    CHECK(child >= 0);
+    if (child == 0) {
+        close(pipe_fd[0]);
+        if (dup2(pipe_fd[1], STDOUT_FILENO) < 0 ||
+            dup2(pipe_fd[1], STDERR_FILENO) < 0)
+            _exit(127);
+        close(pipe_fd[1]);
+        execl("/vmm", "apsis-vmm", "run-fixture", path,
+              "--memory-mib", "1", "--timeout-ms", timeout, (char *)NULL);
+        _exit(127);
+    }
+
+    close(pipe_fd[1]);
+    FILE *output_file = fdopen(pipe_fd[0], "r");
+    CHECK(output_file != NULL);
+    char output[512];
+    size_t length = fread(output, 1, sizeof(output) - 1, output_file);
+    output[length] = '\0';
+    fclose(output_file);
+
+    int status;
+    CHECK(waitpid(child, &status, 0) == child);
+    int matches = expected_exit == 0 ? strcmp(output, expected_output) == 0
+                                     : strstr(output, expected_output) != NULL;
+    if (!WIFEXITED(status) || WEXITSTATUS(status) != expected_exit || !matches) {
+        fprintf(stderr, "Apsis fixture %s failed: status=%d output=%s\n",
+                path, status, output);
+        return 1;
+    }
+    return 0;
+}
+
+static int run_first_light(void)
+{
+    // mov byte [0x2000], 'A'; mov al,[0x2000]; mov dx,0x3f8; out dx,al; hlt
+    const unsigned char memory[] = {
+        0xc6, 0x06, 0x00, 0x20, 'A', 0xa0, 0x00, 0x20,
+        0xba, 0xf8, 0x03, 0xee, 0xf4,
+    };
+    const unsigned char wrong_port[] = { 0xba, 0xf9, 0x03, 0xb0, 'A', 0xee, 0xf4 };
+    const unsigned char loop[] = { 0xeb, 0xfe };
+    const unsigned char halt[] = { 0xf4 };
+
+    if (write_payload("/memory.bin", memory, sizeof(memory)) ||
+        write_payload("/port.bin", wrong_port, sizeof(wrong_port)) ||
+        write_payload("/loop.bin", loop, sizeof(loop)) ||
+        write_payload("/halt.bin", halt, sizeof(halt)))
+        return 1;
+
+    for (unsigned iteration = 0; iteration < 8; iteration++) {
+        if (run_vmm_case("/tiny.bin", "5000", 0, "A\n"))
+            return 1;
+    }
+    if (run_vmm_case("/memory.bin", "5000", 0, "A\n") ||
+        run_vmm_case("/port.bin", "5000", 1, "unsupported guest I/O port 0x3f9") ||
+        run_vmm_case("/halt.bin", "5000", 1, "halted before emitting") ||
+        run_vmm_case("/loop.bin", "250", 1, "guest execution timed out after 250 ms") ||
+        run_vmm_case("/tiny.bin", "5000", 0, "A\n"))
+        return 1;
+    puts("APSIS_FIRST_LIGHT_RUNS=8");
+    puts("APSIS_FIRST_LIGHT_ERRORS=3");
+    return 0;
+}
+
 int main(void)
 {
     if (getpid() != 1) {
@@ -117,6 +199,13 @@ int main(void)
     }
     run_child("probe", run_probe);
     run_child("reference", run_reference);
+    if (access("/vmm", X_OK) == 0)
+        run_child("first-light", run_first_light);
+
+    int status;
+    if (waitpid(-1, &status, WNOHANG) < 0 && errno == ECHILD)
+        puts("APSIS_LAB_CHILDREN=0");
+    fflush(stdout);
     reboot(RB_HALT_SYSTEM);
     for (;;) pause();
 }

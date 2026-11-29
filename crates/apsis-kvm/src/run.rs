@@ -15,6 +15,7 @@ const MAP_SHARED: c_int = 1;
 const EXIT_REASON_OFFSET: usize = 8;
 const IO_EXIT_OFFSET: usize = 32;
 const IO_EXIT_LEN: usize = 16;
+const EXIT_HEADER_LEN: usize = IO_EXIT_OFFSET + IO_EXIT_LEN;
 const EXIT_IO: u32 = 2;
 const EXIT_HLT: u32 = 5;
 
@@ -65,7 +66,7 @@ impl Kvm {
     ) -> Result<RunnableVcpu<'vm>, KvmError> {
         vcpu.configure_real_mode(entry)?;
         let len = scalar_ioctl(&self.fd, GET_VCPU_MMAP_SIZE, 0, "KVM_GET_VCPU_MMAP_SIZE")? as usize;
-        if len < IO_EXIT_OFFSET + IO_EXIT_LEN {
+        if len < EXIT_HEADER_LEN {
             return Err(KvmError::InvalidRunMapping(len));
         }
 
@@ -100,12 +101,16 @@ impl RunnableVcpu<'_> {
     #[allow(unsafe_code)]
     pub fn run_once(&mut self) -> Result<Exit, KvmError> {
         scalar_ioctl(&self.vcpu.fd, RUN, 0, "KVM_RUN")?;
-        // SAFETY: KVM has returned so the vCPU is stopped. The private
-        // mapping is valid for len bytes, and no other thread can run this
-        // vCPU. The temporary slice is dropped before the next ioctl.
-        let bytes =
-            unsafe { std::slice::from_raw_parts(self.mapping.address.as_ptr(), self.mapping.len) };
-        decode_exit(bytes)
+        // SAFETY: The mapping starts with kvm_run. KVM has returned and no
+        // other thread runs this vCPU. Borrow only the initialized header,
+        // rather than treating every mapped page as Rust-owned memory.
+        let header =
+            unsafe { std::slice::from_raw_parts(self.mapping.address.as_ptr(), EXIT_HEADER_LEN) };
+        decode_exit(header, self.mapping.len, |offset| {
+            // SAFETY: decode_exit checks that this is outside the header and
+            // within the mapping. KVM initialized the one-byte I/O payload.
+            unsafe { self.mapping.address.as_ptr().add(offset).read() }
+        })
     }
 }
 
@@ -117,7 +122,11 @@ fn read<const N: usize>(mapping: &[u8], offset: usize) -> Result<[u8; N], KvmErr
         .ok_or(KvmError::MalformedExit("field extends beyond mapping"))
 }
 
-fn decode_exit(mapping: &[u8]) -> Result<Exit, KvmError> {
+fn decode_exit(
+    mapping: &[u8],
+    mapping_len: usize,
+    read_byte: impl FnOnce(usize) -> u8,
+) -> Result<Exit, KvmError> {
     match u32::from_le_bytes(read(mapping, EXIT_REASON_OFFSET)?) {
         EXIT_IO => {
             let [direction, width] = read(mapping, IO_EXIT_OFFSET)?;
@@ -127,11 +136,13 @@ fn decode_exit(mapping: &[u8]) -> Result<Exit, KvmError> {
             }
             let port = u16::from_le_bytes(read(mapping, IO_EXIT_OFFSET + 2)?);
             let offset = u64::from_le_bytes(read(mapping, IO_EXIT_OFFSET + 8)?) as usize;
-            if offset < IO_EXIT_OFFSET + IO_EXIT_LEN {
-                return Err(KvmError::MalformedExit("I/O payload overlaps exit header"));
+            if !(EXIT_HEADER_LEN..mapping_len).contains(&offset) {
+                return Err(KvmError::MalformedExit("I/O payload outside data area"));
             }
-            let [byte] = read(mapping, offset)?;
-            Ok(Exit::ByteOut { port, byte })
+            Ok(Exit::ByteOut {
+                port,
+                byte: read_byte(offset),
+            })
         }
         EXIT_HLT => Ok(Exit::Halt),
         reason => Ok(Exit::Unsupported(reason)),
@@ -150,7 +161,7 @@ mod tests {
         data[36..40].copy_from_slice(&1_u32.to_le_bytes());
         data[40..48].copy_from_slice(&64_u64.to_le_bytes());
         assert!(matches!(
-            decode_exit(&data),
+            decode_exit(&data, data.len(), |offset| data[offset]),
             Err(KvmError::MalformedExit(_))
         ));
     }
@@ -159,6 +170,9 @@ mod tests {
     fn preserves_unknown_exit_reason() {
         let mut data = [0; 12];
         data[8..12].copy_from_slice(&77_u32.to_le_bytes());
-        assert_eq!(decode_exit(&data).unwrap(), Exit::Unsupported(77));
+        assert_eq!(
+            decode_exit(&data, data.len(), |offset| data[offset]).unwrap(),
+            Exit::Unsupported(77)
+        );
     }
 }

@@ -17,3 +17,15 @@ On x86_64 Linux, run `cargo run --locked -p apsis-kvm-probe` under the intended 
 - [Lab inventory and qualification](docs/lab.md)
 - [Genesis work log](docs/worklog/genesis.md)
 - [Apsis in Linear](https://linear.app/jcore-apsis/project/apsis-97c4b34d8cfa)
+
+## First Light
+
+On x86_64 Linux with access to `/dev/kvm`, build the tiny payload and run it through Apsis.
+
+```sh
+fixtures/build-small.sh /tmp/apsis-small
+cargo run --locked -p apsis-vmm -- run-fixture /tmp/apsis-small/tiny.bin \
+    --memory-mib 64 --timeout-ms 5000
+```
+
+The command prints `A` and exits successfully after the guest halts. See the [fixture guide](fixtures/README.md) to exercise the same executable inside the QEMU lab and the [First Light work log](docs/worklog/first-light.md) for evidence.

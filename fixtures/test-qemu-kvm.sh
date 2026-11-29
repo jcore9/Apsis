@@ -1,8 +1,8 @@
 #!/bin/sh
 set -eu
 
-if [ "$#" -ne 1 ]; then
-    printf 'Usage: %s KVM_LAB_FIXTURE_DIRECTORY\n' "$0" >&2
+if [ "$#" -lt 1 ] || [ "$#" -gt 2 ] || { [ "$#" -eq 2 ] && [ "$2" != "--first-light" ]; }; then
+    printf 'Usage: %s KVM_LAB_FIXTURE_DIRECTORY [--first-light]\n' "$0" >&2
     exit 2
 fi
 
@@ -32,4 +32,17 @@ if ! tr -d '\r' < "$log" | awk '
     cat "$log" >&2
     exit 1
 fi
+if [ "$#" -eq 2 ] && ! tr -d '\r' < "$log" | awk '
+    /^APSIS_FIRST_LIGHT_RUNS=8$/  { runs = 1 }
+    /^APSIS_FIRST_LIGHT_ERRORS=3$/ { errors = 1 }
+    /^APSIS_EXIT first-light=0$/  { runner = 1 }
+    /^APSIS_LAB_CHILDREN=0$/      { cleanup = 1 }
+    END { exit !(runs && errors && runner && cleanup) }
+'; then
+    cat "$log" >&2
+    exit 1
+fi
 printf 'Guest Linux KVM probe passed (API 12); nested reference guest emitted A and halted\n'
+if [ "$#" -eq 2 ]; then
+    printf 'First Light passed eight runs, guest RAM read/write, three error paths and worker cleanup\n'
+fi

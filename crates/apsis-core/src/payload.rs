@@ -9,6 +9,7 @@ pub const TINY_MARKER_BYTE: u8 = b'A';
 
 // The initial real-mode segment has base zero and a 16-bit instruction pointer.
 const TINY_SEGMENT_BYTES: usize = 1 << 16;
+pub const TINY_PAYLOAD_MAX: usize = TINY_SEGMENT_BYTES - TINY_ENTRY.get() as usize;
 
 #[derive(Debug)]
 pub enum PayloadError {
@@ -40,7 +41,7 @@ pub fn load_tiny_guest(
     memory: &mut MemoryRegion,
     bytes: &[u8],
 ) -> Result<GuestAddress, PayloadError> {
-    if bytes.len() > TINY_SEGMENT_BYTES - TINY_ENTRY.get() as usize {
+    if bytes.len() > TINY_PAYLOAD_MAX {
         return Err(PayloadError::ExceedsCodeSegment);
     }
     memory
