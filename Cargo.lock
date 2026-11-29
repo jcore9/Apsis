@@ -7,8 +7,15 @@ name = "apsis-core"
 version = "0.1.0"
 
 [[package]]
-name = "apsis-kvm-probe"
+name = "apsis-kvm"
 version = "0.1.0"
 dependencies = [
  "apsis-core",
+]
+
+[[package]]
+name = "apsis-kvm-probe"
+version = "0.1.0"
+dependencies = [
+ "apsis-kvm",
 ]

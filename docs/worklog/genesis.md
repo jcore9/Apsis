@@ -38,3 +38,11 @@ The repository owner selected Rust 1.100.0 for the workspace. On x86_64 Linux wi
 The Linux x86_64 probe opens the system device, verifies KVM API 12 and user-memory support, then creates a VM and vCPU. Owned descriptors close on success and on early returns. The probe uses four scalar Linux UAPI requests and needs no external Rust dependency. The ABI constants were checked against Linux's `kvm.h`. Unsafe calls are limited to the KVM module and document descriptor ownership and argument constraints.
 
 Rust 1.100.0 formatting, Clippy, tests and build passed. A test with `/dev/null` verifies the ioctl-error path. The executable returned exit 1 with the typed missing-device diagnostic on this machine. The success path and real nested execution await the lab.
+
+## APS-15 · KVM descriptor ownership
+
+The capability probe uses the shared `apsis-kvm` crate. VM creation requires an opened, capability-checked KVM system descriptor. VM and vCPU descriptors have one owner, and Rust prevents the VM owner from being dropped ahead of a vCPU that borrows it. Callers can borrow a descriptor for the next integration work. No third-party Rust crate was added.
+
+Rust 1.100.0 formatting, Clippy, tests and build passed. A compile-fail doctest checks the VM/vCPU drop order and the `/dev/null` test checks ioctl error propagation.
+
+A static probe built with `RUSTFLAGS='-C target-feature=+crt-static' cargo build --locked --offline -p apsis-kvm-probe` passed the APS-12 QEMU lab check. Linux used its KVM driver over AMD SVM emulated by QEMU TCG. The independent reference runner also emitted the expected byte and halted.
