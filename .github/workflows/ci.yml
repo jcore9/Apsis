@@ -33,5 +33,5 @@ jobs:
       - if: steps.kvm.outputs.available == 'true'
         uses: actions/checkout@v4
       - if: steps.kvm.outputs.available == 'true'
-        name: Open KVM device
+        name: Check KVM capabilities
         run: cargo run --locked -p apsis-kvm-probe
