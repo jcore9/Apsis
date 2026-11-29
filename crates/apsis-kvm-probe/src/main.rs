@@ -1,20 +1,21 @@
-//! Linux KVM device-access preflight.
+//! Linux KVM capability and descriptor-lifecycle preflight.
 
 use std::process::ExitCode;
 
 #[cfg(all(target_os = "linux", target_arch = "x86_64"))]
-fn main() -> ExitCode {
-    use apsis_core::DeviceAccessError;
-    use std::fs::OpenOptions;
+mod kvm;
 
-    match OpenOptions::new().read(true).write(true).open("/dev/kvm") {
-        Ok(_) => {
-            println!("/dev/kvm opened for read/write. No KVM ioctls or guests were run.");
+#[cfg(all(target_os = "linux", target_arch = "x86_64"))]
+fn main() -> ExitCode {
+    match kvm::probe(std::path::Path::new("/dev/kvm")) {
+        Ok(capabilities) => {
+            println!("KVM API version: {}", capabilities.api_version);
+            println!("KVM_CAP_USER_MEMORY: {}", capabilities.user_memory);
+            println!("Created and closed a VM and one vCPU. No guest instructions were run.");
             ExitCode::SUCCESS
         }
         Err(error) => {
-            let failure = DeviceAccessError::from(error.kind());
-            eprintln!("/dev/kvm: {failure} ({error})");
+            eprintln!("{error}");
             ExitCode::FAILURE
         }
     }
@@ -22,6 +23,6 @@ fn main() -> ExitCode {
 
 #[cfg(not(all(target_os = "linux", target_arch = "x86_64")))]
 fn main() -> ExitCode {
-    eprintln!("The KVM device preflight requires x86_64 Linux.");
+    eprintln!("The KVM capability probe requires x86_64 Linux.");
     ExitCode::FAILURE
 }
