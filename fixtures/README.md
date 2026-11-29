@@ -14,17 +14,12 @@ The Linux build also requires GCC, make, flex, bison, m4, bc, libelf and zlib de
 
 For a serial boot test, pass `console=ttyS0 rdinit=/init` on the kernel command line. Expect `APSIS_INIT_OK` followed by a power-off request from PID 1. On the current QEMU PC profile the kernel reports that power-off is unavailable and halts, so the emulator exits by timeout. Apsis VMM integration remains separate.
 
-A software-only Linux smoke test can run on a host without KVM.
+The QEMU reference test uses TCG and runs both guest fixtures from the output directories above.
 
 ```sh
-timeout 30 qemu-system-x86_64 -accel tcg -m 128M -nodefaults \
-    -display none -serial stdio -nic none \
-    -kernel /tmp/apsis-linux/bzImage -initrd /tmp/apsis-linux/initramfs.cpio.gz \
-    -append 'console=ttyS0 rdinit=/init' > /tmp/apsis-linux/serial.log 2>&1
-# A halted guest can produce timeout exit status 124. Check the serial log.
-tr -d '\r' < /tmp/apsis-linux/serial.log | grep -x APSIS_INIT_OK
-grep -E 'reboot: (Power down|Power off not available: System halted instead)' \
-    /tmp/apsis-linux/serial.log
+fixtures/test-qemu.sh /tmp/apsis-small /tmp/apsis-linux
 ```
 
-The raw tiny payload was also checked under QEMU 10.0.13 with TCG. A temporary 1440 KiB floppy image placed the payload at byte zero and the BIOS signature `55 aa` at offsets 510–511. QEMU emitted exactly one serial byte (`41` hex). The run was bounded by a timeout after the payload halted.
+The test verifies the artifact checksums, boots the seven-byte payload from a temporary floppy, checks its exact serial byte, and then boots Linux and checks the userspace marker and shutdown path. It requires `qemu-system-x86_64` and GNU coreutils. Set `QEMU_SYSTEM_X86_64` to an alternate executable when needed.
+
+[QEMU development lab decision](../docs/adr/0002-qemu-development-lab.md)
