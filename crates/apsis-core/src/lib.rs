@@ -1,5 +1,6 @@
 //! Host-independent diagnostic and VM configuration types shared by Apsis tools.
 
+pub mod linux_boot;
 pub mod marker;
 pub mod memory;
 pub mod payload;
