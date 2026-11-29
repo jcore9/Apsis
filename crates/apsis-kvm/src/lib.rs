@@ -3,6 +3,7 @@
 #![cfg(all(target_os = "linux", target_arch = "x86_64"))]
 
 mod memory;
+mod registers;
 
 use apsis_core::DeviceAccessError;
 pub use memory::VmWithMemory;
@@ -24,6 +25,7 @@ pub enum KvmError {
     Ioctl(&'static str, io::Error),
     UnsupportedApi(c_int),
     MissingUserMemory,
+    InvalidEntryPoint(u64),
 }
 
 impl std::fmt::Display for KvmError {
@@ -38,6 +40,9 @@ impl std::fmt::Display for KvmError {
                 )
             }
             Self::MissingUserMemory => f.write_str("KVM_CAP_USER_MEMORY is unavailable"),
+            Self::InvalidEntryPoint(address) => {
+                write!(f, "real-mode entry {address:#x} does not fit in IP")
+            }
         }
     }
 }
@@ -46,7 +51,7 @@ impl std::error::Error for KvmError {
     fn source(&self) -> Option<&(dyn std::error::Error + 'static)> {
         match self {
             Self::Open(_, error) | Self::Ioctl(_, error) => Some(error),
-            Self::UnsupportedApi(_) | Self::MissingUserMemory => None,
+            Self::UnsupportedApi(_) | Self::MissingUserMemory | Self::InvalidEntryPoint(_) => None,
         }
     }
 }
