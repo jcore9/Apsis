@@ -1,6 +1,6 @@
 # Apsis
 
-Apsis is a Rust userspace virtual machine monitor and host management platform for Linux/KVM. Genesis establishes the development workspace and qualification process for an isolated Proxmox development VM.
+Apsis is a Rust userspace virtual machine monitor and host management platform for Linux/KVM. The development lab uses QEMU with software-emulated AMD SVM.
 
 Install [rustup](https://rustup.rs/) and run the following from the repository root. The checked-in toolchain selects Rust 1.100.0, rustfmt and Clippy.
 
@@ -11,21 +11,30 @@ cargo test --workspace --locked
 cargo build --workspace --locked
 ```
 
-On x86_64 Linux, run `cargo run --locked -p apsis-kvm-probe` under the intended account. Exit 0 confirms API version 12, user-memory support, and successful creation and closure of a VM and vCPU. Exit 1 includes the failing operation or capability. Guest execution requires separate evidence under APS-12.
+On x86_64 Linux, run `cargo run --locked -p apsis-kvm-probe` under the intended account. Exit 0 confirms API version 12, user-memory support, and successful creation and closure of a VM and vCPU. Exit 1 includes the failing operation or capability. The First Light runner below exercises guest execution.
 
 - [Architecture decisions](docs/adr/0001-linux-kvm-scope.md)
 - [Lab inventory and qualification](docs/lab.md)
 - [Genesis work log](docs/worklog/genesis.md)
 - [Apsis in Linear](https://linear.app/jcore-apsis/project/apsis-97c4b34d8cfa)
 
-## First Light
+## Run First Light
 
-On x86_64 Linux with access to `/dev/kvm`, build the tiny payload and run it through Apsis.
+Run these commands from the repository root on x86_64 Linux. Install the pinned Rust toolchain through rustup. The fixture build uses GNU binutils 2.44 and GNU coreutils.
+
+### Linux with KVM
+
+Run as a user with read/write access to `/dev/kvm`.
 
 ```sh
-fixtures/build-small.sh /tmp/apsis-small
-cargo run --locked -p apsis-vmm -- run-fixture /tmp/apsis-small/tiny.bin \
-    --memory-mib 64 --timeout-ms 5000
+cargo run --locked -p apsis-kvm-probe
+fixture_dir=$(mktemp -d)
+fixtures/build-small.sh "$fixture_dir"
+cargo run --locked -p apsis-vmm -- run-fixture "$fixture_dir/tiny.bin"
 ```
 
-The command prints `A` and exits successfully after the guest halts. See the [fixture guide](fixtures/README.md) to exercise the same executable inside the QEMU lab and the [First Light work log](docs/worklog/first-light.md) for evidence.
+The runner prints `A` and exits with status 0 after the guest halts. The default RAM is 64 MiB and the default deadline is 5000 ms. For available flags and arguments, run `cargo run --locked -p apsis-vmm -- run-fixture --help`.
+
+### QEMU lab
+
+Use the QEMU lab when the host has no `/dev/kvm`. It boots Linux with KVM enabled inside QEMU and tests the same Apsis runner. The guide includes prerequisites, copy-and-paste build commands and the expected test output. [Run First Light in QEMU](fixtures/README.md#first-light-in-qemu) · [First Light work log](docs/worklog/first-light.md)
